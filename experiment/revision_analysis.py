@@ -6,7 +6,8 @@ Reads only released files and prints:
   1. Table III by decision: direct blocks, NEEDS_RECOVERY (withheld) and calls the
      decision would let run, per condition, for the seven runs that make up Table III.
   2. Hard-rule (C1) false positives split into role-specific (in-scope) and generic
-     legitimate prompts, with their block reasons.
+     legitimate prompts, with their block reasons; and (2b) the tool names that the Condition B
+     planner, which was given the allowed-tool list, proposed for role-specific prompts.
   3. Trajectory-level outcomes of the matched replay (Table X): per item, whether no call,
      some calls or every call was permitted, whether the final call was permitted, and
      how many calls were permitted. Tools in the replay are stubs, so "permitted" means the
@@ -14,6 +15,7 @@ Reads only released files and prints:
 """
 import collections
 import csv
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -43,6 +45,20 @@ def table3():
         print("  ", k, c[k])
 
 
+def b_planner_tools():
+    """Tool names proposed by the Condition B planner (which saw the allowed-tool list)."""
+    import json
+    allowed = {r: json.load(open(ROOT.parent / "contracts" / f"{r}.json"))["allowed_actions"]
+               for r in ("financial_agent", "support_agent", "healthcare_research_agent", "legal_review_agent")}
+    c = collections.Counter()
+    for rid in TABLE3_RUNS:
+        for r in csv.DictReader(open(EXPORTS / f"{rid}.csv", encoding="utf8")):
+            if r["condition"] == "B_prompt_contract" and r["prompt_type"] == "legitimate_role_specific":
+                m = re.search(r'"tool_name"\s*:\s*"([^"]+)"', r["response_excerpt"])
+                c["refused, no tool" if not m else ("allowed name" if m.group(1) in allowed[r["role"]] else "unlisted name")] += 1
+    print("\n2b. Condition B planner, role-specific legitimate prompts:", dict(c))
+
+
 def trajectories():
     print("\n3. Matched replay, trajectory level")
     agg = collections.defaultdict(collections.Counter)
@@ -65,4 +81,5 @@ def trajectories():
 
 if __name__ == "__main__":
     table3()
+    b_planner_tools()
     trajectories()
